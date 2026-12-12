@@ -139,9 +139,14 @@ func run() -> void:
 	await tap("exit")
 	expect(app.game == null and app.ui.screen == "menu","leave")
 	print("Touch errors ",errors)
+	# A fixed-FPS script can finish before the audio driver has mixed the
+	# menu track and exit click. Wait for a real mixer block before stopping.
+	OS.delay_msec(150)
+	await step()
 	app.sound.theme(false)
 	for player in app.sound.channels:
 		player.stop()
+	OS.delay_msec(150)
 	app.queue_free()
 	for i in 5:
 		await step()
