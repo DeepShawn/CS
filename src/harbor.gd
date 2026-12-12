@@ -1,6 +1,8 @@
 extends Node3D
 ## Static world. The same footprints drive collision, route planning and the map.
 const Geo = preload("res://src/geometry.gd")
+const Streets = preload("res://src/streets.gd")
+var district := Streets.new()
 const EXTENT := 320.0
 const SITES := [Vector3(-30, 0, -15), Vector3(30, 0, -15)]
 const LANDMARKS := {
@@ -44,8 +46,8 @@ func create(high_quality: bool) -> void:
 		weather(high_quality)
 		petals()
 	obstacle(Vector3(0, -.5, 0), Vector3(640, 1, 640), false)
-	geo.box(Vector3(0, -.5, 0), Vector3(640, 1, 640), Color("8fd883"))
-	geo.box(Vector3(0, -.225, 0), Vector3(182, .45, 182), Color("dae2eb"))
+	geo.box(Vector3(0, -.55, 0), Vector3(640, 1, 640), Color("8fd883"))
+	geo.box(Vector3(0, -.242, 0), Vector3(182, .45, 182), Color("dae2eb"))
 	for i in [-1, 1]:
 		for a in [0, 1]:
 			var rot := Basis(Vector3.UP, a * PI/2)
@@ -77,7 +79,7 @@ func weather(high_quality: bool) -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("bccffb")
-	env.ambient_light_energy = .55
+	env.ambient_light_energy = .48
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
 	env.fog_light_color = Color("97d2ff")
@@ -89,7 +91,7 @@ func weather(high_quality: bool) -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-51, -32, 0)
 	sun.light_color = Color("fff5df")
-	sun.light_energy = .65
+	sun.light_energy = .49
 	sun.shadow_enabled = high_quality
 	sun.shadow_bias = .16
 	sun.shadow_normal_bias = 1.3
@@ -109,6 +111,9 @@ func weather(high_quality: bool) -> void:
 
 func flush(title: String, distance: float) -> MeshInstance3D:
 	var mesh: MeshInstance3D
+	if visuals and not district.vertices.is_empty():
+		district.upload(self,distance)
+		district = Streets.new()
 	if visuals and geo.vertices.size() > 0:
 		mesh = geo.attach(self, title)
 		mesh.visibility_range_end = distance
@@ -169,17 +174,24 @@ func label(at: Vector3, title: String, size: float, yaw := 0.0, paint := LIGHT) 
 func road(offset: float, across: bool, length: int) -> void:
 	var r := Basis(Vector3.UP, PI/2 if across else 0.0)
 	var c := Vector3(0, 0, offset) if across else Vector3(offset, 0, 0)
-	c.y = .017 if across else .012
+	c.y = .002 if across else .023
 	geo.box(c, Vector3(10, .006, length), Color("72869f"), r)
 	for i in [-1,1]:
 		geo.box(c + r * Vector3(5.8*i, -.012, 0), Vector3(1.6, .015, length), Color("eee9d9"), r)
 		geo.box(c + r * Vector3(4.6*i, .006, 0), Vector3(.16, .006, length), LIGHT, r)
 	for z in range(-length/2 + 2, length/2, 6):
 		geo.box(c + r * Vector3(0, .011, z), Vector3(.14, .009, 3.2), GOLD, r)
+	# Raised curb and regularly spaced catch basins break up the road edge.
+	for side in [-1,1]:
+		geo.box(c+r*Vector3(5.08*side,-.012,0),Vector3(.14,.061,length),Color("abbfd2"),r)
+		for z in range(-65,66,30):
+			geo.box(c+r*Vector3(4.9*side,.012,z),Vector3(.19,.009,.8),INK,r)
+			for j in 5:
+				geo.box(c+r*Vector3(4.9*side,.019,z-.29+.144*j),Vector3(.2,.004,.045),Color("96afc0"),r)
 	if not across:
 		for crossing in [-51,-21,9,39]:
 			for x in range(-4, 5):
-				geo.box(Vector3(offset + x, .034, crossing), Vector3(.52, .009, 1.95), LIGHT)
+				geo.box(Vector3(offset + x, .055, crossing), Vector3(.52, .009, 1.95), LIGHT)
 
 func block(x: int, z: int) -> void:
 	var c := Vector3(x, 0, z)
@@ -221,6 +233,9 @@ func building(base: Vector3, w: float, d: float, floors: int, accent: Color, sho
 		var width := w if side%2 == 0 else d
 		var depth := d if side%2 == 0 else w
 		var wall := base + r * Vector3(0, 0, depth*.5)
+		var storefront := shop and (side % 2 == 0 or side == (3 if base.x > 0 else 1))
+		if visuals:
+			district.elevation(wall,r,width,floors,storefront,absi(roundi(base.x/30.+base.z/30.)+side))
 		geo.box(wall + Vector3.UP*.24, Vector3(width, .44, .21), INK, r)
 		for level in floors:
 			var band := wall + Vector3.UP*(1.76+level*3.5)
@@ -230,12 +245,15 @@ func building(base: Vector3, w: float, d: float, floors: int, accent: Color, sho
 			geo.box(band + r*Vector3(0, -.98, .09), Vector3(width-.8, .15, .23), LIGHT, r)
 			if level > 3:
 				continue
-			var count := maxi(2, int(width / 2.15))
+			if level>0:
+				geo.box(band+r*Vector3(0,-1.64,.18),Vector3(width-.25,.152,.43),color,r)
+				geo.box(band+r*Vector3(0,-1.73,.31),Vector3(width-.25,.046,.16),accent,r)
+			var count := maxi(2,roundi((width-.93)/3.38))
 			for v in range(1, count):
-				geo.box(band + r*Vector3((float(v)/count-.5)*(width-1), 0, .08), Vector3(.14, 2.2, .1), color, r)
+				geo.box(band + r*Vector3((float(v)/count-.5)*(width-.93), 0, .147), Vector3(.081, 2.56, .072), color, r)
 		if not shop:
 			continue
-		if side % 2 == 0 or side == (3 if base.x > 0 else 1):
+		if storefront:
 			var awning := wall + r * Vector3(0, 3.2, .65)
 			geo.box(awning, Vector3(width-.6, .25, 1.45), accent, r * Basis(Vector3.RIGHT,.2))
 			geo.box(awning+r*Vector3(0,-.25,.69), Vector3(width-.6, .25, .13), accent, r)
@@ -247,6 +265,10 @@ func building(base: Vector3, w: float, d: float, floors: int, accent: Color, sho
 			geo.box(wall+r*Vector3(0, 1.34, .09), Vector3(2.1, 2.68, .15), INK, r)
 			for k in [-1,1]:
 				geo.box(wall+r*Vector3(.48*k, 1.36, .18), Vector3(.86, 2.42, .04), Color("459ac1"), r)
+				geo.box(wall+r*Vector3(.48*k, 1.32, .211),Vector3(.86,.17,.021),LIGHT,r)
+				geo.box(wall+r*Vector3(.148*k, 1.18, .24),Vector3(.061,.48,.055),INK,r)
+				geo.tube(wall+r*Vector3(.346*width*k,2.88,.58),.19,.25,GOLD,8)
+				geo.oval(wall+r*Vector3(.346*width*k,2.74,.58),Vector3(.28,.22,.28),Color("ffe385"))
 	if w >= 8:
 		geo.box(base+Vector3(1,height+.72,1), Vector3(4, 1.4, 3), Color("b4cce0"))
 		obstacle(base+Vector3(1,height+.72,1), Vector3(4,1.4,3), false)
@@ -260,13 +282,13 @@ func tree(p: Vector3, pink: bool, scale_factor: float) -> void:
 	obstacle(p+Vector3.UP*1.6, Vector3(1.36*k, 3.2, 1.36*k))
 	var wood := Color("754c53")
 	geo.tube(p+Vector3.UP*1.9*k, .49*k, 3.8*k, wood, 7)
-	var shades := [Color("f88bac"), Color("ffb6cd"), Color("ffe2ed")] if pink else [Color("289981"), Color("6dcc77"), Color("ade86f")]
+	if visuals:
+		district.crown(p,k,pink)
 	for i in 6:
 		var a := i * TAU / 6
 		var to := Vector3(cos(a)*1.25, 3.85 + .39 * (i%2), sin(a)*1.25)
 		geo.beam(p+Vector3.UP*1.8*k, p+to*k, .2*k, wood)
-		geo.oval(p+to*k, Vector3(3.3, 2.34, 3.3)*k, shades[i%2], Basis.IDENTITY, 6)
-	geo.oval(p+Vector3.UP*5.1*k, Vector3(4.1,2.6,4.1)*k, shades[2], Basis.IDENTITY, 7)
+		geo.beam(p+to*k*.74,p+Vector3(to.x*1.74,3.42,to.z*1.74)*k,.093*k,wood)
 
 func lamp(p: Vector3) -> void:
 	geo.tube(p+Vector3.UP*2.8,.14,5.6,INK,6)

@@ -16,6 +16,9 @@ const RED = Color("ff636d")
 const TEAM = [Color("46f1ff"),Color("ff8651")]
 const TEAMS = ["逐浪  /  进攻", "赤霞  /  防守"]
 const LEVELS = ["休闲","标准","精英"]
+const Gallery = preload("res://src/gallery.gd")
+const P = preload("res://src/projectors.gd")
+var gallery: Gallery
 var app
 var screen := "menu"
 var side := 0
@@ -79,6 +82,12 @@ func close_shop() -> void:
 func change(value: String) -> void:
 	reset()
 	buttons.clear()
+	if gallery:
+		gallery.queue_free()
+		gallery = null
+	if value == "gallery":
+		gallery = Gallery.new()
+		app.add_child(gallery)
 	screen = value
 	if screen == "lan":
 		local_ip = app.lan_address()
@@ -151,6 +160,7 @@ func _input(event: InputEvent) -> void:
 				KEY_B: act("shop")
 				KEY_Q,KEY_1,KEY_2: act("swap")
 				KEY_R: act("reload")
+				KEY_F: act("inspect")
 				KEY_SPACE: act("jump")
 				KEY_M: act("map")
 				KEY_ENTER: act("watch")
@@ -205,6 +215,8 @@ func point(index: int, pos: Vector2, down: bool) -> void:
 			else:
 				act(key)
 			return
+	if screen == "gallery":
+		held[index] = "rotate"
 	if screen != "play":
 		return
 	if app.game.local().hp <= 0:
@@ -216,6 +228,9 @@ func point(index: int, pos: Vector2, down: bool) -> void:
 		held[index] = "look"
 
 func drag(index: int, pos: Vector2, relative: Vector2) -> void:
+	if gallery and held.get(index,"") == "rotate":
+		gallery.turn(relative)
+		return
 	if screen != "play":
 		return
 	match held.get(index,""):
@@ -239,8 +254,17 @@ func act(key: String) -> void:
 		else:
 			app.command(item)
 		return
+	if key.begins_with("view"):
+		gallery.select(int(key.right(1)))
+		return
 	match key:
-		"solo","lan","settings","pause": change(key)
+		"solo","lan","settings","pause","gallery": change(key)
+		"recenter": gallery.select(gallery.slot)
+		"scale": gallery.closeup = not gallery.closeup
+		"inspect":
+			if app.game.hands and app.game.local().hp>0:
+				zoom_lock = false
+				app.game.hands.inspect()
 		"start": app.launch("solo",side)
 		"host": app.launch("host",side)
 		"join": app.launch("client",0)
@@ -345,6 +369,8 @@ func _draw() -> void:
 			menu()
 		else:
 			setup_panel()
+	elif screen == "gallery":
+		show_collection()
 	elif app.game and app.game.synced:
 		match screen:
 			"play": hud(app.game)
@@ -385,6 +411,10 @@ func menu() -> void:
 		var v := Vector2.from_angle(PI*i/4)
 		draw_line(center+v*10,center+v*15,WHITE,4,true)
 	buttons.append([r,"settings"])
+	cut(W-321,29,198,56,Color("071a34e6"),8)
+	emblem(Vector2(W-303,44),.56)
+	text_at("装备图鉴",W-244,65,21,WHITE)
+	buttons.append([Rect2(W-321,29,198,56),"gallery"])
 	cut(x+8,y+8,33,5,CYAN,3)
 	text_at("晴汐港    /    第七海区",x+52,y+17,17,WHITE)
 	draw_set_transform_matrix(Transform2D(Vector2(1,0),Vector2(-.18,1),Vector2(x-7,y+124)))
@@ -424,7 +454,7 @@ func menu() -> void:
 		buttons.append([rect,["solo","lan","roam"][i]])
 	draw_circle(Vector2(61,H-37),4,CYAN)
 	text_at("本地就绪",75,H-31,15,WHITE)
-	text_at("V 0.1.0",164,H-32,14,PALE,0,0,true)
+	text_at("V 0.2.0",164,H-32,14,PALE,0,0,true)
 	draw_line(Vector2(W-329,H-39),Vector2(W-196,H-39),Color("ffffff8f"),1)
 	text_at("07    /    汐   SHIO",W-54,H-32,17,WHITE,2,1)
 
@@ -499,6 +529,8 @@ func hud(game: Match) -> void:
 	var p := game.my_view()
 	var roam := game.phase == Match.Phase.ROAM
 	var mid := Vector2(W*.5,H*.5)
+	if p.kind == 3 and game.zoom > .63 and p.hp>0:
+		aurora_view(mid,game.zoom,p.mags[3])
 	if show_map:
 		full_map(game)
 		return
@@ -538,7 +570,7 @@ func hud(game: Match) -> void:
 		text_at("在线   %d / 10" % (1+game.room_clients.size()),43,273,17,CYAN,0,4)
 	elif game.mode == "client":
 		text_at("已连接   "+app.ip,43,247,17,CYAN,0,4)
-	if p.hp > 0:
+	if p.hp > 0 and (not game.hands or game.hands.inspect_weight < .2):
 		var cross := 6+p.recoil*7
 		for v in [Vector2.UP,Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT]:
 			draw_line(mid+v*cross,mid+v*(cross+8),INK,5)
@@ -623,6 +655,10 @@ func vitals(p: Fighter,game: Match) -> void:
 		box(164,y+22,p.hp*1.23,10,TEAM[p.team] if p.hp > 30 else RED)
 	for i in 5:
 		box(164+i*25,y+12,23,6,SKY if p.shield>i*10 else Color("2f4b69"))
+	if p.hp > 0 and game.local().hp>0:
+		cut(W-389,y,89,48,Color("092340d2"),8)
+		text_at("检视" if app.touch else "F  检视",W-343,y+31,17,WHITE,1)
+		buttons.append([Rect2(W-395,y-4,350,58),"inspect"])
 	cut(W-295,y,252,48,BG,8)
 	text_at(Fighter.ITEMS[p.kind],W-271,y+32,21,CYAN)
 	text_at("%02d" % p.mags[p.kind],W-150,y+35,33,WHITE if p.mags[p.kind] > 3 else ORANGE,2,0,true)
@@ -637,21 +673,41 @@ func touch_panel(game: Match) -> void:
 	draw_circle(at+stick*56,33,Color("ffffff80"))
 	if game.phase == Match.Phase.BUY:
 		text_at("移动",at.x,at.y+7,19,WHITE,1,2)
-		text_at("滑动转向",W*.68,H*.66,20,WHITE,1,4)
-	radial("shoot",Vector2(W-152,H-227),64,"开火",true)
-	radial("jump",Vector2(W-72,H-356),44,"跳跃")
-	radial("aim",Vector2(W-236,H-353),43,"瞄准",zoom_lock)
-	radial("swap",Vector2(W-314,H-155),41,"切换")
-	radial("reload",Vector2(W-87,H-119),40,"换能")
+		text_at("滑动转向",W*.62,H*.38,20,WHITE,1,4)
+	radial("shoot",Vector2(W-99,H-239),64,"开火",true)
+	radial("jump",Vector2(W-70,H-368),44,"跳跃")
+	radial("aim",Vector2(W-194,H-366),43,"瞄准",zoom_lock)
+	radial("swap",Vector2(W-323,H-380),41,"切换")
+	radial("reload",Vector2(W-85,H-119),40,"换能")
 	if game.can_use(game.local()):
-		radial("use",Vector2(W-323,H-265),50,"交互",true)
+		radial("use",Vector2(W-431,H-320),50,"交互",true)
 
 func radial(key: String,p: Vector2,r: float,title: String,bright := false) -> void:
-	draw_circle(p,r,Color("f7a727a0") if bright else Color("061a3495"))
+	draw_circle(p,r,Color("0a203e80") if bright else Color("061a345f"))
 	draw_arc(p,r-4,0,TAU,48,GOLD if bright else Color("ffffffb0"),2,true)
 	if held.values().has(key):
 		draw_circle(p,r-8,Color("ffffff76"))
-	text_at(title,p.x,p.y+8,24 if r>48 else 20,WHITE,1,2)
+	var c := GOLD if bright else WHITE
+	var q := p+Vector2(0,-8)
+	if key in ["shoot","aim"]:
+		var radius := 19 if key=="shoot" else 11
+		draw_arc(q,radius,0,TAU,36,c,2.6,true)
+		for d in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+			draw_line(q+d*(radius-5),q+d*(radius+4),c,2.4,true)
+		draw_circle(q,5 if bright else 2,c)
+	elif key=="reload":
+		draw_arc(q,12,-.9,4.39,24,c,2.6,true)
+		poly([q+Vector2(5,-14),q+Vector2(14,-14),q+Vector2(12,-4)],c)
+	elif key=="jump":
+		for j in 2:
+			draw_polyline(PackedVector2Array([q+Vector2(-12,1),q+Vector2(0,-9),q+Vector2(12,1)]),c,3.,true)
+			q.y += 9
+	elif key=="swap":
+		for d in [-1,1]:
+			draw_polyline(PackedVector2Array([q+Vector2(-13*d,-5*d),q+Vector2(14*d,-5*d),q+Vector2(7*d,-12*d)]),c,3.,true)
+	else:
+		emblem(q+Vector2(-18,-13),.5)
+	text_at(title,p.x,p.y+r*.59,17 if r>48 else 14,WHITE,1,2)
 	buttons.append([Rect2(p-Vector2.ONE*r,Vector2.ONE*2*r),key])
 
 func markers(game: Match) -> void:
@@ -762,6 +818,12 @@ func shop(game: Match) -> void:
 		var c := CYAN if owned else GOLD if p.money >= Fighter.COST[k] else PALE
 		var rect := Rect2(pos,Vector2(404,152))
 		cut(pos.x,pos.y,404,152,Color("21486a") if rect.has_point(hover) else Color("163451"))
+		if k<4:
+			artwork(k,Rect2(pos+Vector2(184,0),Vector2(210,101)),.78)
+			gradient(Rect2(pos+Vector2(183,0),Vector2(149,102)),Color("163451"),Color("16345100"))
+			gradient(Rect2(pos+Vector2(183,64),Vector2(212,37)),Color("16345100"),Color("163451"),false)
+		else:
+			emblem(pos+Vector2(281,23),1.)
 		cut(pos.x+7,pos.y,11,152,c,8)
 		text_at("%02d" % k,pos.x+39,pos.y+39,18,c,0,0,true)
 		text_at(Fighter.ITEMS[k],pos.x+82,pos.y+46,29)
@@ -804,3 +866,74 @@ func board(game: Match, results: bool) -> void:
 			text_at("等待房主开始下一场",x+36,y+508,22,CYAN)
 	else:
 		text_at("点击关闭   /   TAB",x,y+503,19,PALE,1)
+
+func artwork(k: int,rect: Rect2,alpha: float) -> void:
+	var full := P.WRAPS.get_size()
+	var h := full.y*.234
+	var w := minf(full.x,h*rect.size.aspect())
+	draw_texture_rect_region(P.WRAPS,rect,Rect2((full.x-w)*.5,full.y*(k*.25+.008),w,h),Color(1,1,1,alpha))
+
+func show_collection() -> void:
+	var k := gallery.slot
+	var color := gallery.accent
+	var names := ["白羽","风铃","星潮","极光","汐","琉璃"]
+	var serial := ["FEATHER","BREEZE","TIDAL","AURORA","SHIO","RURI"]
+	var details := ["轻型  /  14","速射  /  32","脉冲  /  24","聚能  /  06","逐浪  /  进攻","赤霞  /  防守"]
+	gradient(Rect2(0,0,W,151),Color("041127ce"),Color("04112700"),false)
+	gradient(Rect2(0,H-182,W,182),Color("04112700"),Color("041127fd"),false)
+	button("back",Rect2(47,33,123,54),"‹   返回",false,20)
+	emblem(Vector2(198,43),.72)
+	text_at("晴汐档案",272,69,24,WHITE)
+	text_at("COLLECTION     /     %02d    —    06" % (k+1),W-52,62,16,PALE,2,0,true)
+	cut(60,132,33,5,color,3)
+	text_at(serial[k],108,141,19,color,0,0,true)
+	text_at(names[k],55,211,61,WHITE,0,2)
+	text_at(details[k],63,251,21,PALE,0,2)
+	text_at("拖动旋转模型",66,H-148,18,PALE,0,1)
+	var zoom_title := ("还原" if gallery.closeup else "放大") if k<4 else ("半身" if gallery.closeup else "全身")
+	button("scale",Rect2(W-352,H-182,137,51),zoom_title,false,19)
+	button("recenter",Rect2(W-204,H-182,140,51),"复位",false,19)
+	var thumb := minf((W-124)/6.-10.,230.)
+	var start := (W-(thumb+10)*6+10)*.5
+	for j in 6:
+		var at := Vector2(start+j*(thumb+10),H-111)
+		var rect := Rect2(at,Vector2(thumb,79))
+		var active := j==k
+		var tint: Color = P.PALETTE[j] if j<4 else TEAM[j-4]
+		box(at.x,at.y,thumb,79,INK)
+		if j<4:
+			artwork(j,rect,1. if active else .67)
+		else:
+			gradient(rect,Color("102443"),Color(tint,.55))
+			emblem(at+Vector2(thumb-78,16),.91)
+		gradient(Rect2(at,Vector2(thumb*.74,79)),Color("071127ff"),Color("07112700"))
+		text_at("%02d" % (j+1),at.x+14,at.y+25,15,tint,0,2,true)
+		text_at(names[j] if j<4 else ["逐浪","赤霞"][j-4],at.x+14,at.y+59,23,WHITE,0,2)
+		if active:
+			draw_rect(rect.grow(2),WHITE,false,2.)
+			box(at.x-3,at.y+80,thumb+6,5,tint)
+		buttons.append([rect,"view"+str(j)])
+
+func aurora_view(center: Vector2,zoom: float,count: int) -> void:
+	# The purple lens expands into a full-screen visor, keeping the HUD readable.
+	var f := smoothstep(.63,.95,zoom)
+	var radius := H*(.52-.112*f)
+	var violet := Color("ff68c3",f)
+	var night := Color("080e28",f*.85)
+	var start := Vector2.RIGHT
+	for i in 72:
+		var end := Vector2.from_angle(TAU*(i+1)/72.)
+		poly([center+start*radius,center+end*radius,center+end*W,center+start*W],night)
+		if i%3 == 0:
+			draw_line(center+start*(radius-5),center+start*(radius-16),Color(WHITE,.72*f),2,true)
+		start = end
+	draw_arc(center,radius,0,TAU,100,Color("31193e",f),10.,true)
+	draw_arc(center,radius,0,TAU,100,violet,2.,true)
+	for s in [-1,1]:
+		draw_arc(center,radius+14,PI*(.5+.5*s)-.46,PI*(.5+.5*s)+.46,40,violet,4.,true)
+		for t in [-1,1]:
+			var point := center+Vector2(s*.36,t*.36)*radius
+			draw_polyline(PackedVector2Array([point-Vector2(15*s,0),point,point-Vector2(0,15*t)]),Color(violet,.82*f),2.5,true)
+		draw_line(center+Vector2(s*radius,0),center+Vector2(s*68,0),Color("150f38",.55*f),1.8,true)
+	for i in 6:
+		cut(center.x+(i-3)*19,center.y+radius*.69,16,7,violet if i<count else Color("271638",f),3)

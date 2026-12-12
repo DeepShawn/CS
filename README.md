@@ -2,9 +2,21 @@
 
 一款面向安卓横屏的原创 3D 第一人称团队射击游戏。晴汐港的两支信使小队争夺海岛通信网络。项目使用 Godot 4.7.2、GDScript 和 OpenGL ES 3 兼容渲染器。
 
-![晴汐前线主菜单](docs/menu.png)
+![局内视角，逐浪信使与星潮](docs/courier.png)
+
+## 0.2.0 模型与动作
+
+- 主菜单右上角的「装备图鉴」收录白羽、风铃、星潮、极光和两队信使。左右拖动旋转，上下拖动俯仰。装备可以放大，角色可以切换半身和全身。
+- 回合中点右下角「检视」或按 F。再次点按可以收起，开火、瞄准、切换或换能也会中断检视。背面的数字和灯条显示剩余能量，低于四分之一时变为橙红色。
+- 逐浪和赤霞各有一套角色模型。头发、耳机、夹克、护具与手套采用分层网格。角色表情使用自绘矢量贴图。晴汐港的橱窗、阳台和樱花树冠也换用了新绘制的材质。
+
+![星潮图鉴](docs/gallery.png)
+![第一人称检视](docs/inspect.png)
+![逐浪信使汐](docs/shio.png)
 
 ## 开始游戏
+
+![晴汐前线主菜单](docs/menu.png)
 
 - **单人作战**。选进攻或防守，设置 AI 难度，点击「开始对局」。离线也能完整游玩，四名队友和五名对手由 AI 控制。
 - **局域网联机**。房主选阵营并点击「创建房间」，其余玩家在同一 Wi-Fi 下输入房主屏幕左侧的 IPv4 地址，点击「加入房间」。房主也在场内，最多十人。建议所有玩家使用同一版本。
@@ -30,6 +42,7 @@
 | --- | --- | --- |
 | 移动、转向 | 左侧滑动、右侧拖动 | WASD、鼠标 |
 | 开火、瞄准 | 按住开火并可拖动，点按瞄准切换 | 左键、按住右键 |
+| 检视装备 | 点右下角检视或能量栏 | F |
 | 跳跃、换能、主副切换 | 对应圆形按钮 | 空格、R、Q |
 | 启动或中断上传 | 进入目标范围后长按交互 | 按住 E |
 | 补给 | 左侧黄色按钮 | B，按 1 至 4 购买 |
@@ -46,7 +59,7 @@
 
 ## 地图和资源
 
-晴汐港为一张约 640 × 640 米的连续地图。对战集中在中心街区，外围包含星轮乐园、北岬灯塔、落樱庭、风车原、南港码头和潮汐站。建筑以街巷、屋顶和部分穿楼通道为可走区域。主菜单和天空使用本项目生成的二次元插画。角色和场景使用程序建模，音乐和音效由合成脚本生成，文字使用设备系统字体及 Godot 内置字体。
+晴汐港为一张约 640 × 640 米的连续地图。对战集中在中心街区，外围包含星轮乐园、北岬灯塔、落樱庭、风车原、南港码头和潮汐站。建筑以街巷、屋顶和部分穿楼通道为可走区域。主菜单、天空、四套机身插画及街景纹理均为本项目生成的二次元美术资源。角色和场景使用程序建模，音乐和音效由合成脚本生成，文字使用设备系统字体及 Godot 内置字体。
 
 ![星轮乐园](docs/park.png)
 
@@ -54,7 +67,11 @@
 | --- | --- |
 | `src/main.gd` | 启动、设置、房间生命周期和 RPC |
 | `src/match.gd`、`src/fighter.gd` | 回合、队员、AI、判定、观战和状态同步 |
-| `src/geometry.gd`、`src/models.gd` | 网格合批、队员、装备与手部建模 |
+| `src/geometry.gd`、`src/sculpt.gd` | 网格合批、轮廓放样、倒角面板和贴图 |
+| `src/models.gd`、`src/cel.gdshader` | 信使建模、表情和动作 |
+| `src/projectors.gd`、`src/rig.gd`、`src/hand.gdshader` | 四款装备、手套、挂饰、检视和显示屏 |
+| `src/gallery.gd`、`src/studio.gdshader` | 可旋转的角色及装备图鉴 |
+| `src/streets.gd`、`src/seaside.gdshader` | 街区橱窗、阳台和植被 |
 | `src/harbor.gd` | 建筑、地标、碰撞、天空、寻路与街区布局 |
 | `src/overlay.gd` | 中文界面、小地图和多点触控 |
 | `art/`、`tools/make_audio.py` | 原创插画、图标、声音和音频生成工具 |
@@ -91,8 +108,11 @@ godot --resolution 1400x630 --fixed-fps 60 --script tests/touch.gd
 godot --resolution 1024x768 --fixed-fps 60 --script tests/touch.gd
 mkdir -p build/captures
 godot --fixed-fps 60 --script tests/capture.gd -- "$PWD/build/captures"
+
+# 以固定时间步长录制 3D 模型转动与局内检视
+godot --fixed-fps 24 --write-movie build/preview.avi --script tests/showcase.gd
 ```
 
-截图脚本在 Godot 中摆放相机及队员，便于重复检查角色、触控布局与场景。文档配图来自桌面版兼容渲染器。重新合成全部声音可运行 `python3 tools/make_audio.py`。
+截图脚本在 Godot 中摆放相机及队员，便于重复检查角色、触控布局与场景。文档配图与演示短片来自桌面版兼容渲染器。录制时固定时间步长，视频帧率不能作为手机性能指标。重新合成全部声音可运行 `python3 tools/make_audio.py`。
 
 引擎许可见 [GODOT-LICENSE.txt](GODOT-LICENSE.txt) 及 [Godot 第三方组件说明](https://godotengine.org/license/)。

@@ -191,10 +191,7 @@ func animate(delta: float, watched: bool) -> void:
 		return
 	root.rotation.y = yaw
 	var stride := minf(speed/7,1)
-	var swing := sin(step)*stride*.67
-	parts[1].rotation.x = swing
-	parts[2].rotation.x = -swing
-	parts[3].rotation.x = pitch + recoil*.17
+	Models.animate(parts,step,stride,pitch,recoil,kind)
 	root.position.y = absf(cos(step))*.046*stride
 
 # All fields are numeric, bounded in size. Slot identity is assigned separately.

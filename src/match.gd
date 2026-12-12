@@ -26,8 +26,8 @@ var winner := -1
 var reason := 0
 var attack_site := 0
 var camera: Camera3D
-var hands: MeshInstance3D
-var equipped := -1
+const Rig = preload("res://src/rig.gd")
+var hands: Rig
 var zoom := 0.0
 var bob := 0.0
 var elapsed := 0.0
@@ -72,8 +72,7 @@ func setup(controller, type: String, faction: int) -> void:
 		camera.fov = 73
 		camera.current = true
 		add_child(camera)
-		hands = MeshInstance3D.new()
-		hands.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hands = Rig.new()
 		camera.add_child(hands)
 	if mode != "client":
 		players[me].bot = false
@@ -400,6 +399,8 @@ func effect(id: int, end: Vector3, victim: int, killed: bool, crit: bool) -> voi
 	var color := Models.TEAL if actor.team == 0 else Models.ORANGE
 	var basis := Basis(Vector3.UP,actor.yaw) * Basis(Vector3.RIGHT,actor.pitch)
 	var start := actor.eye()+basis*Vector3(.23,-.19,-.81)
+	if id == watched:
+		start = hands.tip()
 	g.beam(start,end,.018,color,4)
 	g.oval(start,Vector3.ONE*.125,Color("ffdf80"), Basis.IDENTITY,6)
 	for i in (11 if killed else 4):
@@ -493,13 +494,8 @@ func _process(delta: float) -> void:
 	camera.position = p.eye()+Vector3.UP*(sin(p.step*2)*bob*.027 if p.hp > 0 else -.64)
 	camera.rotation = Vector3(p.pitch+p.recoil*.017,p.yaw,0)
 	camera.fov = lerpf(73,29 if p.kind == 3 else 54,zoom)
-	hands.visible = p.hp > 0
-	if equipped != p.kind:
-		hands.mesh = Models.equipment(p.kind)
-		equipped = p.kind
-	var reload_motion := sin(p.loading/Fighter.LOAD[p.kind]*PI)
-	hands.position = Vector3(.267-.139*zoom+sin(p.step)*bob*.014,-.233+.047*zoom-.143*reload_motion+cos(p.step*2)*bob*.009,-.296+p.recoil*.079)
-	hands.rotation = Vector3(.065+p.recoil*.122+reload_motion*.59,.108+.28*reload_motion,-.029-reload_motion*.91)
+	hands.visible = p.hp > 0 and (p.kind != 3 or zoom < .68)
+	hands.pose(p,zoom,bob,delta)
 
 func pack() -> Array:
 	var packet := [phase,clock,score[0],score[1],round_no,active,winner,reason]

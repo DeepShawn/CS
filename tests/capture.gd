@@ -19,6 +19,12 @@ func visit() -> void:
 	root.add_child(app)
 	app.touch = true
 	await save_frame("menu")
+	app.ui.act("gallery")
+	for j in [2,3,1,0,4,5]:
+		app.ui.act("view"+str(j))
+		app.ui.gallery.entry = 1.
+		await save_frame("view"+str(j))
+	app.ui.back()
 	app.ui.act("solo")
 	await save_frame("side")
 	await app.launch("solo",0)
@@ -30,7 +36,13 @@ func visit() -> void:
 	app.ui.back()
 	app.game.phase = app.game.Phase.LIVE
 	app.game.clock = 114.0
+	app.game.hands.pose(app.game.local(),.0,.0,.34)
 	await save_frame("street")
+	app.ui.act("inspect")
+	app.game.hands.pose(app.game.local(),.0,.0,.41)
+	await save_frame("inspect")
+	app.ui.act("inspect")
+	app.game.hands.pose(app.game.local(),.0,.0,.41)
 	app.game.local().position = Vector3(-30,0,3)
 	app.game.local().yaw = -.069
 	app.game.players[1].position = Vector3(-31.7,0,.55)
@@ -42,8 +54,16 @@ func visit() -> void:
 	app.game.local().yaw = .11
 	await save_frame("desktop")
 	app.game.players[2].position = Vector3(-.6,0,30.7)
-	app.game.players[2].yaw = 2.77
+	app.game.players[2].yaw = -2.77
 	await save_frame("courier")
+	app.game.local().zoom = true
+	app.game.zoom = 1.
+	for slot in [0,1,2,3]:
+		app.game.local().kind = slot
+		app.game.hands.pose(app.game.local(),1.,.0,.31)
+		await save_frame("aim"+str(slot))
+	app.game.local().zoom = false
+	app.game.zoom = .0
 	app.ui.change("pause")
 	await save_frame("pause")
 	app.leave()
